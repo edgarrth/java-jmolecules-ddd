@@ -1,0 +1,7 @@
+{
+  "type": "urn:problem:capture-exceeds-authorization",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "detail": "La captura acumulada no puede exceder el monto autorizado",
+  "code": "CAPTURE_EXCEEDS_AUTHORIZATION"
+}

@@ -1,0 +1,18 @@
+package pe.axiz.paymentprocessing.payment.domain.event;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.UUID;
+
+import org.jmolecules.event.types.DomainEvent;
+
+@org.jmolecules.event.annotation.DomainEvent(
+        namespace = "pe.axiz.paymentprocessing.payment",
+        name = "payment-authorized")
+public record PaymentAuthorizedEvent(
+        UUID paymentId,
+        UUID merchantId,
+        BigDecimal amount,
+        String currency,
+        Instant occurredAt) implements DomainEvent {
+}

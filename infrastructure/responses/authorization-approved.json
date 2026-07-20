@@ -1,0 +1,15 @@
+{
+  "paymentId": "8e1ba7b2-376d-4ba0-aea2-7443d5e37fb0",
+  "merchantId": "11111111-1111-1111-1111-111111111111",
+  "status": "AUTHORIZED",
+  "authorizedAmount": 150.00,
+  "capturedAmount": 0.00,
+  "currency": "PEN",
+  "paymentMethodType": "CARD_TOKEN",
+  "maskedPaymentMethod": "****4242",
+  "authorizationCode": "8E1BA7B2",
+  "decline": null,
+  "createdAt": "2026-07-18T18:00:00Z",
+  "updatedAt": "2026-07-18T18:00:00Z",
+  "idempotentReplay": false
+}

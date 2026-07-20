@@ -1,0 +1,15 @@
+{
+  "paymentId": "5ed63f0c-79af-42b9-b059-f3f969750df3",
+  "merchantId": "11111111-1111-1111-1111-111111111111",
+  "status": "PARTIALLY_CAPTURED",
+  "authorizedAmount": 150.00,
+  "capturedAmount": 50.00,
+  "currency": "PEN",
+  "paymentMethodType": "CARD_TOKEN",
+  "maskedPaymentMethod": "****4242",
+  "authorizationCode": "5ED63F0C",
+  "decline": null,
+  "createdAt": "2026-07-18T18:00:00Z",
+  "updatedAt": "2026-07-18T18:01:00Z",
+  "idempotentReplay": false
+}
