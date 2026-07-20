@@ -3,6 +3,23 @@
 PoC de microservicio REST para la implementacion de **jMolecules**, usa **autorización, captura parcial o total y consulta de pagos tokenizados**,
 implementado con **Java 25**, **Spring Boot 4.1**, **DDD**, **arquitectura hexagonal**.
 
+## Sobre JMolecules
+jMolecules es una librería que permite representar de forma explícita los conceptos de Domain-Driven Design y arquitectura hexagonal dentro del código Java.
+
+Su principal beneficio es mejorar la claridad del proyecto. Al implementar interfaces como AggregateRoot, Entity, ValueObject, Identifier o Repository, es posible identificar rápidamente la responsabilidad de cada clase dentro del modelo de dominio.
+
+Por ejemplo, al implementar AggregateRoot se indica que una clase es la raíz de un agregado y que debe controlar las reglas e invariantes relacionadas con dicho agregado. De la misma manera, ValueObject permite identificar objetos definidos por sus valores y no por una identidad propia.
+
+jMolecules también permite expresar los componentes de una arquitectura hexagonal mediante anotaciones como @PrimaryPort, @SecondaryPort, @PrimaryAdapter y @SecondaryAdapter. Esto facilita distinguir los casos de uso, los puertos y las implementaciones que conectan el dominio con tecnologías externas.
+
+Otro beneficio importante es que la arquitectura puede validarse automáticamente. Mediante las reglas de jMolecules para ArchUnit, las pruebas verifican que el código respete las dependencias definidas por DDD y por la arquitectura hexagonal.
+
+Estas validaciones permiten detectar, por ejemplo, si el dominio depende directamente de una clase de infraestructura, si un adaptador se encuentra en una capa incorrecta o si existen dependencias no permitidas entre los componentes.
+
+Al ejecutar mvn verify, las reglas arquitectónicas se evalúan junto con las pruebas unitarias y de integración. Una violación de arquitectura provoca que la compilación falle, evitando que el problema llegue a etapas posteriores del desarrollo.
+
+jMolecules también ayuda a estandarizar la implementación de microservicios. Todos los equipos pueden utilizar los mismos conceptos y convenciones para representar agregados, entidades, value objects, repositorios, puertos y adaptadores.
+
 ## Funcionalidad
 
 El servicio permite:
