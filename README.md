@@ -1,10 +1,7 @@
 # Payment Processing PoC
 
-PoC profesional de un microservicio REST para **autorización, captura parcial o total y consulta de pagos tokenizados**, implementado con **Java 25**, **Spring Boot 4.1**, **DDD**, **arquitectura hexagonal** y **jMolecules**.
-
-El objetivo es demostrar un diseño cercano a producción sin introducir infraestructura que no aporte al concepto. La única dependencia externa es **PostgreSQL**, utilizada para persistencia transaccional, idempotencia, control de concurrencia y evolución del esquema. No se incorpora un broker porque el flujo de esta PoC es síncrono y no existe un consumidor externo que justifique Kafka, RabbitMQ u otro componente.
-
-> La PoC no recibe ni persiste PAN o CVV. El medio de pago se representa mediante un token ficticio y los últimos cuatro dígitos, reduciendo deliberadamente el alcance de datos sensibles.
+PoC de microservicio REST para la implementacion de **jMolecules**, usa **autorización, captura parcial o total y consulta de pagos tokenizados**,
+implementado con **Java 25**, **Spring Boot 4.1**, **DDD**, **arquitectura hexagonal**.
 
 ## Funcionalidad
 
@@ -34,34 +31,16 @@ stateDiagram-v2
     CAPTURED --> [*]
 ```
 
-## Alcance técnico y decisiones
-
-| Decisión | Implementación | Razón |
-|---|---|---|
-| Persistencia | PostgreSQL 18.3 | Transacciones ACID, restricciones, índices, unicidad para idempotencia y bloqueo optimista. |
-| Evolución y carga inicial | Flyway | `V1` crea el esquema y `datasets/V2` carga comercios; no existen scripts duplicados. |
-| Integración externa | Adaptador de gateway simulado | Permite probar el caso de uso sin credenciales ni dependencia de un PSP real. |
-| Mensajería | No incluida | No es necesaria para autorizar, capturar y consultar dentro del alcance de la PoC. |
-| Eventos | Eventos de dominio jMolecules publicados con Spring | Demuestra desacoplamiento interno; el manejador se ejecuta `AFTER_COMMIT`. |
-| Idempotencia | Restricciones únicas y reglas de aplicación/dominio | Evita autorizaciones o capturas duplicadas y detecta payloads incompatibles. |
-| Concurrencia | `@Version` en persistencia | Detecta actualizaciones concurrentes sobre el mismo pago. |
-| Errores REST | `ProblemDetail` | Respuestas estandarizadas con código funcional y estado HTTP. |
-| Pruebas de integración | Spring Boot + MockMvc + H2 en modo PostgreSQL | Ejecuta contexto, API, JPA y migraciones de forma rápida y reproducible. |
-
 ## Tecnologías y versiones
 
 | Tecnología | Versión/criterio |
 |---|---|
 | Java | 25; Maven Enforcer exige `[25,26)`. |
 | Spring Boot | 4.1.0. |
-| Maven Wrapper | 3.3.4, configurado para Maven 3.9.16. |
+| Maven Wrapper | 3.3.4 |
 | jMolecules | BOM 2025.0.2: core 2.0.1 e integraciones 0.33.0. |
 | PostgreSQL | Imagen `postgres:18.3-alpine`. |
-| Flyway | Administrado por Spring Boot; incluye soporte específico para PostgreSQL. |
 | ArchUnit | 1.4.2. |
-| Jackson | Jackson 3, provisto por Spring Boot 4 (`tools.jackson`). |
-
-Las versiones de dependencias Spring, Hibernate, Flyway, Jackson, JUnit y Testcontainers relacionados son administradas por el BOM de Spring Boot. El `pom.xml` evita sobrescribirlas salvo en librerías no gestionadas como jMolecules y ArchUnit.
 
 ## Arquitectura
 
@@ -202,7 +181,8 @@ Agregado raíz y única frontera para modificar un pago. Protege las invariantes
 - una clave de captura no puede producir dos intentos;
 - `CAPTURED` exige que el total autorizado esté capturado.
 
-El agregado registra `PaymentAttempt` y acumula eventos de dominio. La aplicación extrae los eventos, persiste el agregado y luego los publica dentro de la transacción; el manejador está configurado para actuar después del commit.
+El agregado registra `PaymentAttempt` y acumula eventos de dominio. La aplicación extrae los eventos, persiste el agregado
+y luego los publica dentro de la transacción; el manejador está configurado para actuar después del commit.
 
 ### `PaymentApplicationService`
 
@@ -218,7 +198,8 @@ Orquesta los casos de uso sin contener reglas intrínsecas del pago:
 
 ### Adaptadores de persistencia
 
-Las entidades JPA están separadas del modelo de dominio. `PaymentPersistenceMapper` rehidrata y persiste el agregado, incluidos sus intentos. Las restricciones de base de datos refuerzan las invariantes críticas:
+Las entidades JPA están separadas del modelo de dominio. `PaymentPersistenceMapper` rehidrata y persiste el agregado,
+incluidos sus intentos. Las restricciones de base de datos refuerzan las invariantes críticas:
 
 - clave única `(merchant_id, idempotency_key)` para autorizaciones;
 - clave única `(payment_id, type, idempotency_key)` para intentos;
@@ -236,16 +217,6 @@ Las entidades JPA están separadas del modelo de dominio. `PaymentPersistenceMap
 - las referencias externas se generan con prefijos `gw_auth_` y `gw_cap_`.
 
 Para una implementación real, este adaptador se reemplaza sin modificar dominio, casos de uso ni API.
-
-## Modelo de datos
-
-| Tabla | Propósito |
-|---|---|
-| `merchants` | Comercios habilitados, moneda y máximo por transacción. |
-| `payments` | Estado actual del agregado, importes, token, resultado y versión optimista. |
-| `payment_attempts` | Historial de autorizaciones/capturas, resultado, referencia e idempotencia. |
-
-Los importes se almacenan como `NUMERIC(14,2)` y el tiempo como `TIMESTAMP WITH TIME ZONE` en UTC.
 
 ## Endpoints en orden de ejecución
 
@@ -265,51 +236,6 @@ Idempotency-Key: order-2026-000001
 ```
 
 Debe tener entre 8 y 80 caracteres y solo puede contener letras, números, `.`, `_`, `:`, `-`.
-
-### Solicitud de autorización
-
-```json
-{
-  "merchantId": "11111111-1111-1111-1111-111111111111",
-  "amount": 150.00,
-  "currency": "PEN",
-  "paymentMethod": {
-    "type": "CARD_TOKEN",
-    "token": "tok_approved_visa",
-    "last4": "4242"
-  }
-}
-```
-
-### Respuesta de autorización
-
-```json
-{
-  "paymentId": "5ed63f0c-79af-42b9-b059-f3f969750df3",
-  "merchantId": "11111111-1111-1111-1111-111111111111",
-  "status": "AUTHORIZED",
-  "authorizedAmount": 150.00,
-  "capturedAmount": 0.00,
-  "currency": "PEN",
-  "paymentMethodType": "CARD_TOKEN",
-  "maskedPaymentMethod": "****4242",
-  "authorizationCode": "5ED63F0C",
-  "decline": null,
-  "createdAt": "2026-07-18T18:00:00Z",
-  "updatedAt": "2026-07-18T18:00:00Z",
-  "idempotentReplay": false
-}
-```
-
-### Solicitud de captura
-
-```json
-{
-  "amount": 50.00
-}
-```
-
-El flujo completo listo para ejecutar se encuentra en `infrastructure/requests/payment-processing.http`. Las respuestas de referencia están en `infrastructure/responses/`.
 
 ## Errores
 
@@ -336,30 +262,7 @@ Orden automático:
 1. `src/main/resources/db/migration/V1__create_payment_schema.sql`: crea tablas, restricciones e índices.
 2. `datasets/V2__seed_merchants.sql`: carga los comercios de prueba.
 
-Comercios precargados:
-
-| ID | Estado | Moneda | Máximo | Uso |
-|---|---|---|---:|---|
-| `11111111-1111-1111-1111-111111111111` | Activo | PEN | 10,000.00 | Flujo aprobado en soles. |
-| `22222222-2222-2222-2222-222222222222` | Activo | USD | 3,000.00 | Pruebas en dólares. |
-| `33333333-3333-3333-3333-333333333333` | Inactivo | PEN | 5,000.00 | Prueba de regla `MERCHANT_INACTIVE`. |
-
 `application.yml` incluye ambas ubicaciones en `spring.flyway.locations`, por lo que el dataset se aplica al arrancar la aplicación y durante las pruebas de integración.
-
-## Requisitos locales
-
-- JDK 25.
-- Docker Engine o Docker Desktop con Docker Compose v2.
-- Puertos libres `5432` y `8080` o variables alternativas.
-- No es obligatorio instalar Maven: se incluye Maven Wrapper.
-
-Comprobación:
-
-```bash
-java -version
-docker version
-docker compose version
-```
 
 ## Levantar la infraestructura
 
@@ -371,34 +274,6 @@ Desde la raíz del proyecto:
 cd infrastructure
 cp .env.example .env
 docker compose up -d
-docker compose ps
-docker compose logs -f postgres
-```
-
-### PowerShell
-
-```powershell
-Set-Location infrastructure
-Copy-Item .env.example .env
-docker compose up -d
-docker compose ps
-```
-
-El servicio PostgreSQL estará disponible en `localhost:5432` y se considerará listo cuando el health check indique `healthy`.
-
-Detener sin borrar datos:
-
-```bash
-cd infrastructure
-docker compose down
-```
-
-Recrear completamente la base y volver a ejecutar Flyway/dataset:
-
-```bash
-cd infrastructure
-docker compose down -v
-docker compose up -d
 ```
 
 ## Ejecutar el microservicio
@@ -408,13 +283,8 @@ Desde la raíz, después de levantar PostgreSQL:
 ### Linux, macOS o WSL
 
 ```bash
-./mvnw clean spring-boot:run
-```
-
-### Windows
-
-```powershell
-.\mvnw.cmd clean spring-boot:run
+mvn clean verify
+mvn spring-boot:run
 ```
 
 La aplicación inicia en `http://localhost:8080`.
@@ -438,7 +308,6 @@ java -jar target/payment-processing-poc-1.0.0-SNAPSHOT.jar
 | `DB_MIN_IDLE` | `2` | Conexiones mínimas inactivas. |
 | `POSTGRES_PORT` | `5432` | Puerto publicado por Docker Compose. |
 
-En un entorno real, las credenciales deben suministrarse mediante un secret manager y no conservarse en archivos versionados.
 
 ## Probar manualmente el servicio
 
@@ -482,108 +351,11 @@ curl http://localhost:8080/api/v1/payments/<PAYMENT_ID>
 Ejecutar toda la suite:
 
 ```bash
-./mvnw clean test
+mvn clean test
 ```
 
 Ejecutar compilación, pruebas y empaquetado completo:
 
 ```bash
-./mvnw clean verify
+mvn clean verify
 ```
-
-Las pruebas usan el perfil `test`, una base H2 en modo de compatibilidad PostgreSQL y las mismas migraciones Flyway. No requieren Docker.
-
-### Qué valida cada test
-
-| Clase / prueba | Validación |
-|---|---|
-| `PaymentTest.shouldAuthorizeAndCaptureInTwoSteps` | Autoriza, captura parcialmente y completa el total preservando estados e importes. |
-| `PaymentTest.shouldRejectCaptureAboveAuthorizedAmountBeforeCallingAnAdapter` | La invariante de sobrecaptura falla dentro del agregado, antes de tocar infraestructura. |
-| `PaymentTest.shouldKeepDeclinedPaymentNonCapturable` | Un pago rechazado no puede capturarse. |
-| `PaymentTest.shouldFindCaptureAttemptByIdempotencyKey` | El agregado localiza el intento previo para resolver un replay. |
-| `PaymentApplicationServiceTest.shouldReturnSamePaymentWithoutCallingGatewayAgainForSameAuthorizationKey` | Una autorización repetida devuelve el mismo pago y no llama nuevamente al gateway. |
-| `PaymentApplicationServiceTest.shouldRejectSameAuthorizationKeyWithDifferentPayload` | La clave repetida con otro monto produce conflicto. |
-| `PaymentApplicationServiceTest.shouldReplayCaptureWithoutCallingGatewayAgain` | La captura repetida conserva el importe y no vuelve a invocar al gateway. |
-| `PaymentApiIntegrationTest.shouldAuthorizeReplayCaptureReplayAndQueryPayment` | Flujo REST completo con Spring, Jackson 3, validación, Flyway, JPA, headers y consulta. |
-| `PaymentApiIntegrationTest.shouldRejectAuthorizationIdempotencyKeyReusedWithDifferentPayload` | Contrato HTTP `409` y código `IDEMPOTENCY_CONFLICT`. |
-| `PaymentApiIntegrationTest.shouldReturnProblemDetailWhenCaptureExceedsAuthorization` | Contrato HTTP `422` y `ProblemDetail` para sobrecaptura. |
-| `ArchitectureRulesTest.jmoleculesDddRulesMustPass` | Ejecuta las reglas DDD oficiales de jMolecules: pertenencia de entidades, referencias entre agregados, identidades y aislamiento de value objects. |
-| `ArchitectureRulesTest.jmoleculesHexagonalRulesMustPass` | Ejecuta la verificación oficial de arquitectura hexagonal basada en los estereotipos jMolecules. |
-| `ArchitectureRulesTest.domainMustNotDependOnSpringJpaOrRest` | El dominio permanece independiente de Spring, JPA y Jakarta Validation. |
-| `ArchitectureRulesTest.adaptersMustBeNamedAsAdaptersControllersOrHandlers` | Convención de nombres de todos los adaptadores. |
-
-## Verificación realizada sobre este entregable
-
-El proyecto fue verificado antes de empaquetarse con:
-
-- Temurin OpenJDK `25.0.3`;
-- Apache Maven `3.9.16`;
-- Spring Boot `4.1.0`;
-- `mvn clean verify` exitoso;
-- **14 pruebas ejecutadas, 0 fallas, 0 errores, 0 omitidas**;
-- JAR ejecutable generado;
-- bytecode principal compilado con nivel Java 25;
-- dos migraciones Flyway aplicadas correctamente durante integración;
-- descriptor Docker Compose validado sintácticamente;
-- smoke test HTTP real exitoso: health `UP`, autorización `201`, captura parcial `200` y consulta del pago.
-
-## Importar en un IDE
-
-### IntelliJ IDEA
-
-1. Seleccione **Open** y abra la carpeta raíz `payment-processing-poc`.
-2. Configure **Project SDK = JDK 25**.
-3. Importe el proyecto como Maven si IntelliJ no lo detecta automáticamente.
-4. Habilite la delegación de build/run a Maven cuando el JDK esté alojado en WSL.
-5. Ejecute `PaymentProcessingApplication` o el objetivo `spring-boot:run`.
-6. Use `infrastructure/requests/payment-processing.http` para probar el flujo.
-
-No se requiere Lombok ni procesamiento de anotaciones adicional.
-
-## Consideraciones para evolucionar a producción
-
-La PoC aplica prácticas productivas, pero no pretende sustituir controles regulatorios ni operacionales completos. Antes de producción se debería incorporar, según el contexto:
-
-- autenticación y autorización de clientes de API;
-- mTLS y gestión de secretos/certificados;
-- integración con un PSP/adquirente real, timeouts, circuit breaker y política de reintentos segura;
-- cifrado/tokenización administrada y evaluación PCI DSS;
-- outbox transaccional y broker solo cuando existan integraciones asíncronas reales;
-- trazas, métricas de negocio, logs correlacionados y alertas;
-- rate limiting, antifraude y controles de velocity;
-- conciliación, reversos, anulaciones, devoluciones y expiración de autorizaciones;
-- pruebas contra PostgreSQL real en CI mediante Testcontainers;
-- OpenAPI publicado y pruebas de contrato con consumidores;
-- estrategia de alta disponibilidad, backups, RPO/RTO y migraciones expand/contract.
-
-## Solución de problemas
-
-### PostgreSQL no inicia
-
-```bash
-cd infrastructure
-docker compose logs postgres
-```
-
-Verifique que el puerto configurado esté libre. Si cambió `POSTGRES_PORT`, actualice también `DB_URL` al ejecutar el servicio.
-
-### Flyway indica checksum inválido
-
-No modifique una migración ya aplicada. Para desarrollo local puede recrear el volumen:
-
-```bash
-cd infrastructure
-docker compose down -v
-docker compose up -d
-```
-
-### Maven rechaza el JDK
-
-El proyecto exige Java 25 mediante Maven Enforcer. Revise:
-
-```bash
-java -version
-./mvnw -version
-```
-
-Ambos deben mostrar un JDK 25 activo.
